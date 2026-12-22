@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/globle.ts","./src/main.tsx","./src/vite-env.d.ts","./src/atoms/connectedusersatom.ts","./src/atoms/socketatom.ts","./src/atoms/useratom.ts","./src/middleware/protectedrouter.tsx","./src/pages/codeeditor.tsx","./src/pages/register.tsx"],"version":"5.9.3"}
