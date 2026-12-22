@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import MonacoEditor from '@monaco-editor/react';
 import { userAtom } from "../atoms/userAtom";
 import { useRecoilState } from "recoil";
@@ -239,7 +239,7 @@ const CodeEditor: React.FC = () => {
       // });
 
       // handle code change multiple user
-      editor.onDidChangeModelContent((event: any) => {
+      editor.onDidChangeModelContent(() => {
         console.log("Code Updated:", editor.getValue());
         setCode(editor.getValue());
         socket?.send(
@@ -276,7 +276,11 @@ const CodeEditor: React.FC = () => {
                     disabled={isLoading}
                   >
                     <span className="flex items-center space-x-2">
-                      {isLoading && <AiOutlineLoading3Quarters className="animate-spin" />}
+                      {isLoading && (
+                        <span className="inline-flex animate-spin">
+                          <AiOutlineLoading3Quarters />
+                        </span>
+                      )}
                       <span>{currentButtonState}</span>
                     </span>
                   </button>
