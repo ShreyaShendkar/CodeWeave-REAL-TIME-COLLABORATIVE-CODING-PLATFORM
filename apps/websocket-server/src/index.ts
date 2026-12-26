@@ -1,6 +1,7 @@
 import http from "http";
 import { WebSocketServer } from "ws";
 import { createClient } from "redis";
+import { randomUUID } from "crypto";
 
 const server = http.createServer();
 const wss = new WebSocketServer({ server });
@@ -23,40 +24,39 @@ async function process() {
     console.log("Redis PubSub Client Error", err)
   );
 
-  wss.on("connection", (ws, req) => {
+  wss.on("connection", async (ws, req) => {
     console.log("Connection established");
 
     const queryParams = new URLSearchParams(req.url?.split("?")[1]);
     let roomId = queryParams.get("roomId"); // Get roomId from query param if provided
-    const userId = queryParams.get("id"); // Get userId from query param
+    const userId = randomUUID();
     const name = queryParams.get("name"); // Get name from query param
     console.log("User id", userId);
     console.log("Room id", roomId);
     console.log("Name", name);
 
     // If no roomId, generate a new roomId and add the user as the first member
+    let roomMessage;
     if (roomId == null || roomId == "" || !rooms[roomId]) {
       roomId = generateRoomId();
       rooms[roomId] = [];
-      ws.send(
-        JSON.stringify({
+      roomMessage = {
           isNewRoom: true,
           type: "roomId",
           roomId,
+          userId,
           message: `Created new room with ID: ${roomId}`,
-        })
-      );
+        };
       console.log(`Created new room with ID: ${roomId}`);
     } else {
       console.log(`Joining room with ID: ${roomId}`);
-      ws.send(
-        JSON.stringify({
+      roomMessage = {
           isNewRoom: false,
           type: "roomId",
           roomId,
+          userId,
           message: `Joined room with ID: ${roomId}`,
-        })
-      );
+        };
     }
     const users = rooms[roomId].map((user: any) => ({
       id: user.userId,
@@ -67,6 +67,8 @@ async function process() {
     });
 
     rooms[roomId].push({ userId, ws, name });
+    await pubSubClient.sAdd(`room:${roomId}:users`, userId);
+    ws.send(JSON.stringify(roomMessage));
     console.log("all room", rooms);
 
     pubSubClient.subscribe(roomId, (message) => {
@@ -80,7 +82,14 @@ async function process() {
     });
 
     ws.on("message", (message) => {
-      const data = JSON.parse(message.toString());
+      let data;
+      try {
+        data = JSON.parse(message.toString());
+      } catch {
+        ws.send(JSON.stringify({ type: "error", message: "Invalid message" }));
+        return;
+      }
+      if (!data || typeof data !== "object") return;
 
       console.log("Message received", data.type);
 
@@ -205,11 +214,16 @@ async function process() {
       }
     });
 
-    ws.on("close", () => {
+    ws.on("close", async () => {
       // remove user from room
       rooms[roomId] = rooms[roomId].filter(
         (user: any) => user.userId !== userId
       );
+      await pubSubClient.sRem(`room:${roomId}:users`, userId);
+      const users = rooms[roomId].map((user: any) => ({
+        id: user.userId,
+        name: user.name,
+      }));
 
       // send updated users list to all users in the room
       rooms[roomId].forEach((user: any) => {

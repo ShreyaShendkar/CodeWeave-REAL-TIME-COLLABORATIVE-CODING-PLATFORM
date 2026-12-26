@@ -159,10 +159,9 @@ const CodeEditor: React.FC = () => {
       code,
       language,
       roomId: user.roomId,
-      input
+      input,
+      userId: user.id
     };
-
-    socket?.send(user?.id ? user.id : "");
 
     const res = await fetch(`http://${IP_ADDRESS}:3000/submit`, {
       method: "POST",

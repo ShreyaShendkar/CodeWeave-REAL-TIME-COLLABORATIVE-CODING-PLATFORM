@@ -7,16 +7,39 @@ app.use(express.json());
 app.use(cors());
 
 const redisClient = createClient();
+const submissions = new Map<string, { count: number; started: number }>();
 
 redisClient.on("error", (err) => console.log("Redis Client Error", err));
 
 app.post("/submit", async (req, res) => {
-  const { code, language, roomId, input } = req.body;
+  const { code, language, roomId, input, userId } = req.body;
+  if (!userId || !roomId || typeof code !== "string" || typeof input !== "string") {
+    res.status(400).send("Invalid submission");
+    return;
+  }
+
   const submissionId = `submission-${Date.now()}-${roomId}`;
 
   console.log(`Received submission from room ${roomId}`);
 
   try {
+    if (!(await redisClient.sIsMember(`room:${roomId}:users`, userId))) {
+      res.status(403).send("User is not in this room");
+      return;
+    }
+
+    const now = Date.now();
+    const limit = submissions.get(userId);
+    if (limit && now - limit.started < 60_000 && limit.count >= 5) {
+      res.status(429).send("Too many submissions");
+      return;
+    }
+    if (!limit || now - limit.started >= 60_000) {
+      submissions.set(userId, { count: 1, started: now });
+    } else {
+      limit.count++;
+    }
+
     // Push submission to Redis
     await redisClient.lPush(
       "problems",

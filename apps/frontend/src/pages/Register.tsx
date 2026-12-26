@@ -10,33 +10,18 @@ const Register = () => {
     const [roomId, setRoomId] = useState<string>("");
 
     const parms = useParams();
-    const [user, setUser] = useRecoilState(userAtom);
+    const [, setUser] = useRecoilState(userAtom);
     const [socket, setSocket] = useRecoilState<WebSocket | null>(socketAtom);
 
     const [loading, setLoading] = useState<boolean>(false);
 
     const navigate = useNavigate();
 
-    const generateId = () => {
-        const id = Math.floor(Math.random() * 100000);
-        return id.toString();
-    }
-
     const initializeSocket = () => {
         setLoading(true);
-        let GeneratedId = "";
-        if (user.id == "") {
-            GeneratedId = generateId();
-            setUser({
-                id: GeneratedId,
-                name: name,
-                roomId: ""
-            });
-        }
 
         if (!socket || socket.readyState === WebSocket.CLOSED) {
             const u = {
-                id: user.id == "" ? GeneratedId : user.id,
                 name: name
             }
             if(name == "") {
@@ -44,7 +29,7 @@ const Register = () => {
                 setLoading(false);
                 return;
             }
-            const ws = new WebSocket(`ws://${IP_ADDRESS}:5000?roomId=${roomId}&id=${u.id}&name=${u.name}`);
+            const ws = new WebSocket(`ws://${IP_ADDRESS}:5000?roomId=${roomId}&name=${encodeURIComponent(u.name)}`);
           
             setSocket(ws);
 
@@ -63,7 +48,7 @@ const Register = () => {
                     setRoomId(data.roomId);
                     console.log("Room ID : ", data.roomId);
                     setUser({
-                        id: user.id == "" ? GeneratedId : user.id,
+                        id: data.userId,
                         name: name,
                         roomId: data.roomId
                     });

@@ -39,6 +39,8 @@ if (cluster.isPrimary) {
 
     let codeFilePath = "";
     let dockerCommand = "";
+    const containerName = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const dockerOptions = `--name ${containerName} --network none --user 1000:1000 --memory="256m" --memory-swap="256m" --cpus="1.0" --pids-limit 100 --ulimit fsize=1048576:1048576`;
     const inputFilePath = path.join(absoluteCodeDir, "input.txt");
 
     try {
@@ -50,29 +52,29 @@ if (cluster.isPrimary) {
         case "javascript":
           codeFilePath = path.join(absoluteCodeDir, "userCode.js");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 -v "${absoluteCodeDir.replace(
+          dockerCommand = `docker run --rm ${dockerOptions} -v "${absoluteCodeDir.replace(
             /\\/g,
             "/"
           )}:/usr/src/app" node:18 sh -c "node /usr/src/app/${path.basename(
             codeFilePath
-          )} /usr/src/app/input.txt"`;
+          )} < /usr/src/app/input.txt"`;
           break;
 
         case "python":
           codeFilePath = path.join(absoluteCodeDir, "userCode.py");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 -v "${absoluteCodeDir.replace(
+          dockerCommand = `docker run --rm ${dockerOptions} -v "${absoluteCodeDir.replace(
             /\\/g,
             "/"
           )}:/usr/src/app" python:3.9 sh -c "python /usr/src/app/${path.basename(
             codeFilePath
-          )} /usr/src/app/input.txt"`;
+          )} < /usr/src/app/input.txt"`;
           break;
 
         case "cpp":
           codeFilePath = path.join(absoluteCodeDir, "userCode.cpp");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 \
+          dockerCommand = `docker run --rm ${dockerOptions} \
 -v "${absoluteCodeDir.replace(/\\/g, "/")}:/usr/src/app" gcc:11  \
 sh -c "g++ /usr/src/app/userCode.cpp -o /usr/src/app/a.out && /usr/src/app/a.out < /usr/src/app/input.txt"`;
           break;
@@ -80,19 +82,19 @@ sh -c "g++ /usr/src/app/userCode.cpp -o /usr/src/app/a.out && /usr/src/app/a.out
         case "rust":
           codeFilePath = path.join(absoluteCodeDir, "userCode.rs");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 -v "${absoluteCodeDir}:/usr/src/app" rust:latest sh -c "rustc /usr/src/app/userCode.rs -o /usr/src/app/a.out && /usr/src/app/a.out < /usr/src/app/input.txt"`;
+          dockerCommand = `docker run --rm ${dockerOptions} -v "${absoluteCodeDir}:/usr/src/app" rust:latest sh -c "rustc /usr/src/app/userCode.rs -o /usr/src/app/a.out && /usr/src/app/a.out < /usr/src/app/input.txt"`;
           break;
 
         case "java":
           codeFilePath = path.join(absoluteCodeDir, "UserCode.java");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 -v "${absoluteCodeDir}:/usr/src/app" openjdk:17 sh -c "javac /usr/src/app/UserCode.java && java -cp /usr/src/app UserCode < /usr/src/app/input.txt"`;
+          dockerCommand = `docker run --rm ${dockerOptions} -v "${absoluteCodeDir}:/usr/src/app" openjdk:17 sh -c "javac /usr/src/app/UserCode.java && java -cp /usr/src/app UserCode < /usr/src/app/input.txt"`;
           break;
 
         case "go":
           codeFilePath = path.join(absoluteCodeDir, "userCode.go");
           await fs.writeFile(codeFilePath, code);
-          dockerCommand = `docker run --rm --memory="256m" --cpus="1.0" --pids-limit 100 -v "${absoluteCodeDir}:/usr/src/app" golang:1.18 sh -c "go run /usr/src/app/userCode.go < /usr/src/app/input.txt"`;
+          dockerCommand = `docker run --rm ${dockerOptions} -v "${absoluteCodeDir}:/usr/src/app" golang:1.18 sh -c "go run /usr/src/app/userCode.go < /usr/src/app/input.txt"`;
           break;
 
         default:
@@ -104,7 +106,10 @@ sh -c "g++ /usr/src/app/userCode.cpp -o /usr/src/app/a.out && /usr/src/app/a.out
     }
 
     // Execute Docker command
-    exec(dockerCommand, async (error, stdout, stderr) => {
+    exec(dockerCommand, { timeout: 10_000, maxBuffer: 1024 * 1024 }, async (error, stdout, stderr) => {
+      if (error) {
+        exec(`docker kill ${containerName}`, () => {});
+      }
       let result = stdout || stderr;
       if (error) {
         result = `Error: ${error.message}`;
